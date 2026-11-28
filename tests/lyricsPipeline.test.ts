@@ -136,7 +136,7 @@ describe('publishInitialLyrics', () => {
     expect(ClearLyricsPageContainer).not.toHaveBeenCalled();
   });
 
-  it('publishes domain state, snapshot, bus event, and loader teardown once', () => {
+  it('publishes domain state, snapshot, and bus event once', () => {
     liveItem().uri = URI_A;
     const token = beginLyricsRequest(URI_A);
 
@@ -149,7 +149,8 @@ describe('publishInitialLyrics', () => {
       SNAPSHOT_UPDATED_EVENT,
       expect.stringContaining('trackA'),
     );
-    expect(HideLoaderContainer).toHaveBeenCalledTimes(1);
+    // Loader teardown is a page-visible effect run by the caller, not publication.
+    expect(HideLoaderContainer).not.toHaveBeenCalled();
     // The container clear is not publication's business: the paint empties it
     // as its own first act, and the negative transition does the same.
     expect(ClearLyricsPageContainer).not.toHaveBeenCalled();
@@ -157,12 +158,13 @@ describe('publishInitialLyrics', () => {
 });
 
 describe('publishEnhancedLyrics', () => {
-  it('updates in place only for the current request and track', () => {
+  it('publishes snapshot and event only for the current request and track', () => {
     liveItem().uri = URI_A;
     const token = beginLyricsRequest(URI_A);
 
     expect(publishEnhancedLyrics(token, 'trackA', staticPayload('trackA'))).toBe(true);
-    expect(updateLyricTranslations).toHaveBeenCalledTimes(1);
+    // In-place DOM update is run by the caller, not publication.
+    expect(updateLyricTranslations).not.toHaveBeenCalled();
     expect(mockedEvent.evoke).toHaveBeenCalledWith(
       SNAPSHOT_UPDATED_EVENT,
       expect.stringContaining('trackA'),

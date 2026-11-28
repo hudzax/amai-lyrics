@@ -388,7 +388,10 @@ transient outage never reads as "this track has no lyrics".
 The single place that turns a track change into painted lyrics: request
 currency, cache and storage reads, lyrics API fetch, enhancement, publication,
 and apply. Lives in src/utils/Lyrics/fetchLyrics.ts (composition) with
-publish.ts owning currency and publication. Callers cross it through
+publish.ts owning currency and publication. `publish` is a true leaf: it
+imports only snapshot, trackId, the event bus, and type-only shapes, never
+ui or LyricsRenderer, so page-visible effects are not inside publication.
+Callers cross it through
 loadAndApplyLyrics, refreshLyrics, and invalidateLyrics - never through cache,
 api, processing, publish, ui, or the Global Applyer directly.
 SongChangeManager is a thin caller that fans out to this seam plus artwork,
@@ -396,7 +399,11 @@ buttons and the page's track metadata.
 
 - Every result — snapshot hit, cache hit, joined fetch, fresh fetch — crosses
   `applyLoadedLyrics` once (fetchLyrics.ts): it publishes and runs the
-  page-visible transitions, then returns the outcome. A positive result that is
+  page-visible transitions, then returns the outcome. Loader teardown
+  (`HideLoaderContainer`) is a page-visible effect run by `applyLoadedLyrics`
+  after `publishInitialLyrics` succeeds; the in-place translation update
+  (`updateLyricTranslations`) is run by `processing` before
+  `publishEnhancedLyrics`, preserving update -> snapshot -> bus order. A positive result that is
   not enhancement-complete also starts enhancement behind the same request;
   the processing indicator is shown for that request and hidden only by the
   latest token. Fresh processing only prepares and caches, so joined requests

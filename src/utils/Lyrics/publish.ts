@@ -1,5 +1,5 @@
 /**
- * Single owner of lyrics-request currency and UI publication.
+ * Single owner of lyrics-request currency and snapshot publication.
  *
  * The fetch pipeline used to guard staleness in three places (an `isCurrent`
  * flag threaded through api/processing, a `latestUri` field in
@@ -8,7 +8,7 @@
  * even forgot the `lyrics:data-updated` evoke, leaving the playbar overlay
  * stale after cache hits). Every publication now flows through this module
  * behind a request token: stale requests resolve their data but never touch
- * UI, storage, or the event bus.
+ * the page, storage, or the event bus.
  *
  * Currency state is window-persisted so a hot-reload orphan (a fetch started
  * by the previous injection) can never publish over the new instance.
@@ -16,16 +16,18 @@
  * Track-id parsing lives in the leaf `trackId` module (zero imports, no
  * cycle): callers import `parseTrackId` / `liveTrackId` from there directly.
  *
- * NOTE on imports: this module deliberately does not import fetchLyrics,
- * api, or processing — it is a leaf they all share, so the pipeline keeps a
- * single direction (fetchLyrics -> api -> processing -> publish). The
- * snapshot's serialized format lives in the `snapshot` leaf (LyricsSnapshot);
- * this module owns currency, the bus notification, and the UI epilogue.
+ * NOTE on imports: this module is a true leaf. It does not import
+ * fetchLyrics, api, processing, ui, or LyricsRenderer — it shares nothing but
+ * the `snapshot` leaf (LyricsSnapshot), `trackId`, the event bus, and type-only
+ * shapes, so the pipeline keeps a single direction
+ * (fetchLyrics -> api -> processing -> publish). Page-visible effects
+ * (loader teardown, in-place translation update) are run by callers, not here:
+ * `HideLoaderContainer` crosses `applyLoadedLyrics`, `updateLyricTranslations`
+ * crosses `processing`, so `publish` stays pure currency + snapshot + bus.
+ * This module owns currency, the snapshot write, and the bus notification.
  */
 
 import Event from '../EventManager';
-import { HideLoaderContainer } from './ui';
-import { updateLyricTranslations } from './LyricsRenderer';
 import { writeSnapshot, SNAPSHOT_UPDATED_EVENT } from './snapshot';
 import { liveTrackId } from './trackId';
 import type { LyricsDocument } from './conversion';
@@ -99,25 +101,25 @@ export function publishNoLyrics(token: LyricsRequestToken, trackId: string): boo
 
 /**
  * Publishes freshly loaded lyrics (cache, storage, or first API paint):
- * domain state, persisted snapshot, bus notification, and loader teardown.
- * The paint's container clear is not publication's business — renderLyrics
- * empties the container as its own first act. Returns false without touching
- * anything when the request went stale.
+ * domain state, persisted snapshot, bus notification. Loader teardown is not
+ * publication's business — the caller runs `HideLoaderContainer` after this
+ * returns. The paint's container clear is not publication's business either —
+ * renderLyrics empties the container as its own first act. Returns false
+ * without touching anything when the request went stale.
  */
 export function publishInitialLyrics(token: LyricsRequestToken, document: LyricsDocument): boolean {
   if (!isCurrentLyricsRequest(token)) return false;
   const serialized = writeSnapshot(document);
   Event.evoke(SNAPSHOT_UPDATED_EVENT, serialized);
-  HideLoaderContainer();
   return true;
 }
 
 /**
- * Publishes the async AI enhancement (phonetics + translations) in place,
- * preserving element identity, scroll, and animation state. The renderer reads
- * the lines it already painted — enhancement mutated those same line objects —
- * so nothing needs to be handed across. Returns false without touching
- * anything when the request went stale.
+ * Publishes the async AI enhancement (phonetics + translations) snapshot +
+ * bus notification. The in-place DOM update (`updateLyricTranslations`) is not
+ * publication's business — the caller runs it first, preserving order, and
+ * enhancement mutated those same line objects the renderer already painted.
+ * Returns false without touching anything when the request went stale.
  */
 export function publishEnhancedLyrics(
   token: LyricsRequestToken,
@@ -126,7 +128,6 @@ export function publishEnhancedLyrics(
 ): boolean {
   if (!isCurrentLyricsRequest(token)) return false;
   if (liveTrackId() !== trackId) return false;
-  updateLyricTranslations();
   const serialized = writeSnapshot(document);
   Event.evoke(SNAPSHOT_UPDATED_EVENT, serialized);
   return true;

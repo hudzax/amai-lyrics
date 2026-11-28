@@ -16,6 +16,7 @@ import {
 import { LyricsResult } from '../API/Lyrics';
 import { isCurrentLyricsRequest, publishEnhancedLyrics, type LyricsRequestToken } from './publish';
 import { getEnhancementConfigRevision, isEnhancementComplete } from './enhancementConfig';
+import { updateLyricTranslations } from './LyricsRenderer';
 
 // Regular expressions for language detection
 const JAPANESE_REGEX = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9faf\uf900-\ufaff]/;
@@ -122,6 +123,9 @@ async function processLyricsEnhancementsAsync(
     enhanced.enhancementConfigRevision = configRevision;
     await cacheLyrics(trackId, enhanced, token);
     if (isCurrentLyricsRequest(token) && getEnhancementConfigRevision() === configRevision) {
+      // In-place DOM update is a page-visible effect run before publication,
+      // preserving the previous order (update -> snapshot -> bus event).
+      updateLyricTranslations();
       publishEnhancedLyrics(token, trackId, enhanced);
     }
   } catch (error) {

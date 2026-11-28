@@ -9,6 +9,7 @@ import {
   ClearLyricsPageContainer,
   ShowLoaderContainer,
   ShowProcessingIndicator,
+  HideLoaderContainer,
   noLyricsMessage,
   EnsureProcessingIndicatorHidden,
   clearLyricsUiTimeouts,
@@ -89,8 +90,10 @@ async function applyLoadedLyrics(
   }
 
   // Single publication seam: currency check, domain state, snapshot,
-  // bus notification (the playbar overlay syncs off this), loader teardown.
+  // bus notification (the playbar overlay syncs off this). Loader teardown is
+  // a page-visible effect run here, not inside publish.
   if (!publishInitialLyrics(token, result)) return result;
+  HideLoaderContainer();
 
   if (!isEnhancementComplete(result)) {
     ShowProcessingIndicator();
